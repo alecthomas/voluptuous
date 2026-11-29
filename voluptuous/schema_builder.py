@@ -544,7 +544,7 @@ class Schema(object):
                 g.append(node)
 
         def validate_dict(path, data):
-            if not isinstance(data, dict):
+            if not isinstance(data, collections.abc.Mapping):
                 raise er.DictInvalid(gettext('expected a dictionary'), path)
 
             errors = []
