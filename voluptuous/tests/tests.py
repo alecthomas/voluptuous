@@ -1979,6 +1979,24 @@ def test_SomeOf_max_validation():
         validator('Aa1')
 
 
+def test_SomeOf_max_valid_zero():
+    validator = SomeOf(
+        max_valid=0,
+        validators=[
+            Match(r'.*[A-Z]', 'no uppercase letters'),
+            Match(r'.*[0-9]', 'no numbers'),
+        ],
+    )
+
+    assert validator('abc') == 'abc'
+    with raises(TooManyValid):
+        validator('Abc')
+    with raises(TooManyValid):
+        validator('abc1')
+    with raises(TooManyValid):
+        validator('Abc1')
+
+
 def test_self_validation():
     schema = Schema({"number": int, "follow": Self})
     with raises(MultipleInvalid):

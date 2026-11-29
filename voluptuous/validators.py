@@ -1255,7 +1255,7 @@ class SomeOf(_WithSubValidators):
             'when using "%s" you should specify at least one of min_valid and max_valid'
         ) % (type(self).__name__,)
         self.min_valid = min_valid or 0
-        self.max_valid = max_valid or len(validators)
+        self.max_valid = max_valid if max_valid is not None else len(validators)
         super(SomeOf, self).__init__(*validators, **kwargs)
 
     def _exec(self, funcs, v, path=None):
