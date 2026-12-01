@@ -12,6 +12,7 @@ import typing
 import zipfile
 from enum import Enum
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -740,6 +741,30 @@ def test_remove_with_error():
     )
     out_ = schema({".remove": None, "ok": None})
     assert ".remove" not in out_ and "ok" in out_
+
+
+def test_remove_with_later_matching_key():
+    """A key accepted by Remove stays out when a later key also accepts it."""
+    schema = Schema({Remove("secret"): object, Extra: object})
+    assert schema({"secret": 1, "other": 2}) == {"other": 2}
+
+    schema = Schema({Remove(str): int, str: object})
+    assert schema({"drop": 1, "keep": "x"}) == {"keep": "x"}
+
+    schema = Schema({Remove("x"): object, Required("x"): int})
+    assert schema({"x": 1}) == {}
+
+    schema = Schema(Object({Remove("drop"): object, Extra: object}))
+    assert vars(schema(SimpleNamespace(drop=1, keep=2))) == {"keep": 2}
+
+    # Same result as ALLOW_EXTRA without an explicit Extra key.
+    schema = Schema({Remove(str): object}, extra=ALLOW_EXTRA)
+    assert schema({"drop": 1, 2: 3}) == {2: 3}
+
+    # A key whose value fails the Remove validator is still matched by
+    # the keys that follow.
+    schema = Schema({Remove(str): int, Extra: object})
+    assert schema({"drop": 1, "keep": "x", 2: 3}) == {"keep": "x", 2: 3}
 
 
 def test_extra_empty_errors():
