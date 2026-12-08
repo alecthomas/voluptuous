@@ -1612,6 +1612,34 @@ def test_schema_decorator_partial_unmatch_called_with_kwargs():
     pytest.raises(Invalid, fn, arg1=1, arg2="foo")
 
 
+def test_schema_decorator_preserves_varargs():
+    @validate(Coerce(int), scale=Coerce(int))
+    def fn(start, *rest, scale=1):
+        return start, rest, scale
+
+    assert fn("1", 2, 3, scale="4") == (1, (2, 3), 4)
+    assert fn(start="1") == (1, (), 1)
+    pytest.raises(Invalid, fn, "bad", 2)
+
+
+def test_schema_decorator_preserves_positional_only_arguments():
+    @validate(Coerce(int))
+    def fn(number=0, /, **kwargs):
+        return number, kwargs
+
+    assert fn("5", number="label") == (5, {"number": "label"})
+    assert fn(number="label") == (0, {"number": "label"})
+
+
+def test_schema_decorator_preserves_argument_errors():
+    @validate(int)
+    def fn(number):
+        return number
+
+    pytest.raises(TypeError, fn, 1, 2)
+    pytest.raises(TypeError, fn, 1, number=2)
+
+
 def test_number_validation_with_string():
     """Test with Number with string"""
     schema = Schema({"number": Number(precision=6, scale=2)})

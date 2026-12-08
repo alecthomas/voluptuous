@@ -1366,27 +1366,6 @@ def message(
     return decorator
 
 
-def _args_to_dict(func, args):
-    """Returns argument names as values as key-value pairs."""
-    arg_count = func.__code__.co_argcount
-    arg_names = func.__code__.co_varnames[:arg_count]
-
-    arg_value_list = list(args)
-    arguments = dict(
-        (arg_name, arg_value_list[i])
-        for i, arg_name in enumerate(arg_names)
-        if i < len(arg_value_list)
-    )
-    return arguments
-
-
-def _merge_args_with_kwargs(args_dict, kwargs_dict):
-    """Merge args with kwargs."""
-    ret = args_dict.copy()
-    ret.update(kwargs_dict)
-    return ret
-
-
 def validate(*a, **kw) -> typing.Callable:
     """Decorator for validating arguments of a function against a given schema.
 
@@ -1409,8 +1388,11 @@ def validate(*a, **kw) -> typing.Callable:
         returns_defined = False
         returns = None
 
-        schema_args_dict = _args_to_dict(func, a)
-        schema_arguments = _merge_args_with_kwargs(schema_args_dict, kw)
+        code = func.__code__
+        arg_names = code.co_varnames[: code.co_argcount]
+        positional_only = arg_names[: code.co_posonlyargcount]
+        schema_arguments = dict(zip(arg_names, a))
+        schema_arguments.update(kw)
 
         if RETURNS_KEY in schema_arguments:
             returns_defined = True
@@ -1426,10 +1408,17 @@ def validate(*a, **kw) -> typing.Callable:
 
         @wraps(func)
         def func_wrapper(*args, **kwargs):
-            args_dict = _args_to_dict(func, args)
-            arguments = _merge_args_with_kwargs(args_dict, kwargs)
-            validated_arguments = input_schema(arguments)
-            output = func(**validated_arguments)
+            names = arg_names[: len(args)]
+            arguments = dict(zip(names, args))
+            for name, value in kwargs.items():
+                # A positional-only parameter may share its name with a key in **kwargs.
+                if name not in positional_only:
+                    arguments.setdefault(name, value)
+
+            validated = input_schema(arguments)
+            positional = [validated.pop(name) for name in names]
+            kwargs.update(validated)
+            output = func(*positional, *args[len(names) :], **kwargs)
             return output_schema(output)
 
         return func_wrapper
