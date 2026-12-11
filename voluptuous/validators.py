@@ -831,6 +831,22 @@ class Date(Datetime):
         return 'Date(format=%s)' % self.format
 
 
+def _materialize_iterator(container):
+    """Return a list for one-shot iterators, leaving other containers as is.
+
+    A generator passed to In or NotIn would otherwise be exhausted by the
+    first validation, so later values would be checked against whatever
+    was left of it.
+    """
+    try:
+        iterator = iter(container)
+    except TypeError:
+        return container
+    if iterator is container:
+        return list(container)
+    return container
+
+
 class In(object):
     """Validate that a value is in a collection."""
 
@@ -839,7 +855,7 @@ class In(object):
         container: typing.Container | typing.Iterable,
         msg: typing.Optional[str] = None,
     ) -> None:
-        self.container = container
+        self.container = _materialize_iterator(container)
         self.msg = msg
 
     def __call__(self, v):
@@ -871,7 +887,7 @@ class NotIn(object):
     def __init__(
         self, container: typing.Iterable, msg: typing.Optional[str] = None
     ) -> None:
-        self.container = container
+        self.container = _materialize_iterator(container)
         self.msg = msg
 
     def __call__(self, v):
@@ -988,6 +1004,8 @@ class Unique(object):
     'abc'
     >>> with raises(Invalid, regex="^contains duplicate items: "):
     ...   s('aabbc')
+    >>> s(iter([1, 2]))
+    [1, 2]
     """
 
     def __init__(self, msg: typing.Optional[str] = None) -> None:
@@ -995,18 +1013,22 @@ class Unique(object):
 
     def __call__(self, v):
         try:
-            set_v = set(v)
+            is_iterator = iter(v) is v
+            items = list(v)
+            set_v = set(items)
         except TypeError as e:
             raise TypeInvalid(
                 self.msg or gettext('contains unhashable elements: {0}').format(e)
             )
-        if len(set_v) != len(v):
+        if len(set_v) != len(items):
             seen = set()
-            dupes = list(set(x for x in v if x in seen or seen.add(x)))
+            dupes = list(set(x for x in items if x in seen or seen.add(x)))
             raise Invalid(
                 self.msg or gettext('contains duplicate items: {0}').format(dupes)
             )
-        return v
+        # An iterator is exhausted by the check above, so hand back the
+        # list built from it instead of the spent iterator.
+        return items if is_iterator else v
 
     def __repr__(self):
         return 'Unique()'

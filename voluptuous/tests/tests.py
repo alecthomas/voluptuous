@@ -69,6 +69,7 @@ from voluptuous import (
     TooManyValid,
     TypeInvalid,
     Union,
+    Unique,
     Unordered,
     Url,
     UrlInvalid,
@@ -668,6 +669,39 @@ def test_not_in_unsortable_container():
         schema({"type": str})
     assert len(ctx.value.errors) == 1
     assert isinstance(ctx.value.errors[0], NotInInvalid)
+
+
+def test_in_with_generator():
+    """Verify that In keeps working when given a generator.
+
+    The generator can only be read once, so every validation after the
+    first used to check against whatever was left of it.
+    """
+    schema = Schema(In(x for x in [1, 2, 3]))
+    assert schema(1) == 1
+    assert schema(2) == 2
+    assert schema(1) == 1
+    with pytest.raises(MultipleInvalid, match=r"value must be one of \[1, 2, 3\]"):
+        schema(4)
+
+
+def test_not_in_with_generator():
+    """Verify that NotIn keeps working when given a generator."""
+    schema = Schema(NotIn(x for x in [1, 2]))
+    assert schema(3) == 3
+    with pytest.raises(MultipleInvalid, match=r"value must not be one of \[1, 2\]"):
+        schema(1)
+
+
+def test_unique_with_iterator():
+    """Verify that Unique accepts an iterator and returns its items."""
+    schema = Schema(Unique())
+    assert schema(iter([1, 2])) == [1, 2]
+    with pytest.raises(MultipleInvalid, match=r"contains duplicate items: \[1\]"):
+        schema(iter([1, 1, 2]))
+    # Reusable inputs are returned unchanged.
+    assert schema("abc") == "abc"
+    assert schema((1, 2)) == (1, 2)
 
 
 def test_contains():
