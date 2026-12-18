@@ -1,5 +1,6 @@
 # fmt: off
 import collections
+import decimal
 import contextvars
 import copy
 import os
@@ -1294,6 +1295,9 @@ def test_range_no_lower_limit():
 def test_range_excludes_nan():
     s = Schema(Range(min=0, max=10))
     pytest.raises(MultipleInvalid, s, float('nan'))
+    # Decimal NaN comparisons raise InvalidOperation; that must surface
+    # as a validation error, not leak out of the schema.
+    pytest.raises(MultipleInvalid, s, decimal.Decimal('NaN'))
 
 
 def test_range_excludes_none():
@@ -1336,6 +1340,15 @@ def test_clamp_invalid():
         s(None)
     with pytest.raises(MultipleInvalid):
         s("abc")
+
+
+def test_clamp_excludes_nan():
+    # NaN used to pass through unclamped, outside the promised range.
+    s = Schema(Clamp(min=1, max=10))
+    with pytest.raises(MultipleInvalid):
+        s(float('nan'))
+    with pytest.raises(MultipleInvalid):
+        s(decimal.Decimal('NaN'))
 
 
 def test_length_ok():
