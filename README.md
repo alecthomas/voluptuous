@@ -610,6 +610,27 @@ voluptuous.error.MultipleInvalid: required key not provided @ data['phone']
 
 The original `Schema` remains unchanged.
 
+To run a [multi-field validator](#multi-field-validation) on an extended
+schema, call `extend` first and pass the result to `All`. `All` runs its
+validators in sequence. With the default `PREVENT_EXTRA`, validating
+against the base schema alone would reject `stop` as an extra key.
+
+```pycon
+>>> from voluptuous import All, Coerce, Invalid, Schema
+>>> def check_order(data):
+...     if data['start'] > data['stop']:
+...         raise Invalid('start must not exceed stop')
+...     return data
+>>> base = Schema({'start': Coerce(int)}, required=True)
+>>> interval = Schema(All(base.extend({'stop': Coerce(int)}), check_order))
+>>> interval({'start': '2', 'stop': '10'})
+{'start': 2, 'stop': 10}
+>>> interval({'start': '5', 'stop': '3'})
+Traceback (most recent call last):
+...
+voluptuous.error.MultipleInvalid: start must not exceed stop
+```
+
 ### Objects
 
 Each key-value pair in a schema dictionary is validated against each
