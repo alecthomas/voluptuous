@@ -868,6 +868,8 @@ def test_fqdn_url_validation():
 @pytest.mark.parametrize(
     'input_value',
     [
+        pytest.param("http://example.com:99999/", id="port out of range"),
+        pytest.param("http://example.com:abc/", id="non-numeric port"),
         pytest.param("http://localhost/", id="without domain name"),
         pytest.param(None, id="None"),
         pytest.param("", id="empty string"),
@@ -899,6 +901,9 @@ def test_url_validation():
         pytest.param(None, id="None"),
         pytest.param("", id="empty string"),
         pytest.param("http://", id="empty host"),
+        pytest.param("http://example.com:99999/", id="port out of range"),
+        pytest.param("http://example.com:abc/", id="non-numeric port"),
+        pytest.param("http://example.com:-1/", id="negative port"),
     ],
 )
 def test_url_validation_with_bad_data(input_value):

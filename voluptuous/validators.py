@@ -488,6 +488,13 @@ def _url_validation(v: str) -> urlparse.ParseResult:
     parsed = urlparse.urlparse(v)
     if not parsed.scheme or not parsed.netloc:
         raise UrlInvalid(gettext("must have a URL scheme and host"))
+    try:
+        # urlparse only validates the port lazily, on access: a non-numeric
+        # or out-of-range port (e.g. "http://example.com:99999") would
+        # otherwise be accepted here and blow up later in user code.
+        parsed.port
+    except ValueError:
+        raise UrlInvalid(gettext("must have a valid port"))
     return parsed
 
 
