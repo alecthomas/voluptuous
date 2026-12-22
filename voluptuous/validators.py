@@ -693,8 +693,9 @@ class Range(object):
 
             return v
 
-        # Objects that lack a partial ordering, e.g. None or strings will raise TypeError
-        except TypeError:
+        # Objects that lack a partial ordering, e.g. None or strings will raise
+        # TypeError; comparing a Decimal NaN raises InvalidOperation instead.
+        except (TypeError, InvalidOperation):
             raise RangeInvalid(
                 self.msg
                 or gettext('invalid value or type (must have a partial ordering)')
@@ -740,10 +741,20 @@ class Clamp(object):
                 v = self.min
             if self.max is not None and v > self.max:
                 v = self.max
+            # NaN is unordered, so both comparisons above are False and it
+            # would be returned unchanged, outside the clamped range.
+            if (self.min is not None and not v >= self.min) or (
+                self.max is not None and not v <= self.max
+            ):
+                raise RangeInvalid(
+                    self.msg
+                    or gettext('invalid value or type (must have a partial ordering)')
+                )
             return v
 
-        # Objects that lack a partial ordering, e.g. None or strings will raise TypeError
-        except TypeError:
+        # Objects that lack a partial ordering, e.g. None or strings will raise
+        # TypeError; comparing a Decimal NaN raises InvalidOperation instead.
+        except (TypeError, InvalidOperation):
             raise RangeInvalid(
                 self.msg
                 or gettext('invalid value or type (must have a partial ordering)')
