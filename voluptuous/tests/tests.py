@@ -10,6 +10,7 @@ import tarfile
 import threading
 import typing
 import zipfile
+from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 
@@ -1336,6 +1337,17 @@ def test_clamp_invalid():
         s(None)
     with pytest.raises(MultipleInvalid):
         s("abc")
+
+
+@pytest.mark.parametrize("value", [float('nan'), Decimal('NaN')])
+@pytest.mark.parametrize(
+    "validator", [Clamp(min=1, max=10), Clamp(min=1), Clamp(max=10), Range(min=1, max=10)]
+)
+def test_range_and_clamp_reject_nan(value, validator):
+    # NaN is unordered: every comparison is False, so Clamp used to return it
+    # unchanged even though it lies outside the clamped range.
+    with pytest.raises(MultipleInvalid):
+        Schema(validator)(value)
 
 
 def test_length_ok():
