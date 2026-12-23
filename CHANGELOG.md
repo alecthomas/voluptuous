@@ -5,6 +5,7 @@
 **Fixes**:
 
 * Exclude dataclass `init=False` fields from generated constructor-input schemas and let dataclasses initialize them.
+* Default an unrecognised `extra` value to `PREVENT_EXTRA`, as documented, instead of raising `ValueError`/`TypeError` from the integer conversion.
 
 * [#539](https://github.com/alecthomas/voluptuous/pull/539): Raise `Invalid` instead of leaking `TypeError`/`ValueError` for non-numeric input to the `Number` validator
 * [#542](https://github.com/alecthomas/voluptuous/pull/542): Raise `Invalid` instead of leaking a raw `TypeError` for `Infinity`/`NaN` input to the `Number` validator

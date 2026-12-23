@@ -132,7 +132,10 @@ class Schema(object):
         """
         self.schema: typing.Any = schema
         self.required = required
-        self.extra = int(extra)  # ensure the value is an integer
+        try:
+            self.extra = int(extra)  # ensure the value is an integer
+        except (TypeError, ValueError, OverflowError):
+            self.extra = PREVENT_EXTRA
         self._compiled = self._compile(schema)
 
     @classmethod
