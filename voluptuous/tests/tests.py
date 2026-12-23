@@ -9,6 +9,7 @@ import sys
 import tarfile
 import threading
 import typing
+import weakref
 import zipfile
 from enum import Enum
 from pathlib import Path
@@ -2576,6 +2577,45 @@ def test_object():
     s(MyValueClass(value=1))
     pytest.raises(MultipleInvalid, s, MyValueClass(value=2))
     pytest.raises(MultipleInvalid, s, 345)
+
+
+def test_object_inherited_slots():
+    class Base:
+        __slots__ = ('a', '__weakref__')
+
+        def __init__(self, a):
+            self.a = a
+
+    class Child(Base):
+        __slots__ = 'b'
+
+        def __init__(self, a, b):
+            super().__init__(a)
+            self.b = b
+
+    s = Schema(Object({'a': Coerce(int), 'b': int}, cls=Child), required=True)
+    child = Child('1', 2)
+    ref = weakref.ref(child)
+    out = s(child)
+    assert ref() is child
+    assert (out.a, out.b) == (1, 2)
+    with raises(MultipleInvalid, "expected int for object value @ data['a']"):
+        s(Child('x', 2))
+
+
+def test_object_unset_slot():
+    class Base:
+        __slots__ = ('a',)
+
+    class Child(Base):
+        __slots__ = ('b',)
+
+        def __init__(self, b):
+            self.b = b
+
+    assert Schema(Object({'a': int, 'b': int}))(Child(2)).b == 2
+    with raises(MultipleInvalid, "required key not provided @ data['a']"):
+        Schema(Object({Required('a'): int, 'b': int}))(Child(2))
 
 
 def test_exception():
