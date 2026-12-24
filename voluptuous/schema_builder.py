@@ -448,6 +448,10 @@ class Schema(object):
                 raise er.ObjectInvalid(
                     gettext('expected a {0!r}').format(schema.cls), path
                 )
+            if not isinstance(data, collections.abc.Mapping) and not any(
+                hasattr(data, name) for name in ('__dict__', '__slots__', '_asdict')
+            ):
+                raise er.ObjectInvalid(gettext('expected an object'), path)
             iterable = _iterate_object(data)
             iterable = filter(lambda item: item[1] is not None, iterable)
             out = base_validate(path, iterable, {})
