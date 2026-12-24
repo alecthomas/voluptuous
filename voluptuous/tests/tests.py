@@ -597,6 +597,16 @@ def test_extra_with_required():
     assert r == {'toaster': 'blue', 'another_valid_key': 'another_valid_value'}
 
 
+def test_unknown_extra_defaults_to_prevent():
+    """Values other than the extra constants default to PREVENT_EXTRA."""
+    for extra in ('bogus', None, object()):
+        schema = Schema({'toaster': str}, extra=extra)
+        assert schema.extra == PREVENT_EXTRA
+        assert schema({'toaster': 'blue'}) == {'toaster': 'blue'}
+        with pytest.raises(MultipleInvalid):
+            schema({'toaster': 'blue', 'another_key': 'value'})
+
+
 def test_iterate_candidates():
     """Verify that the order for iterating over mapping candidates is right."""
     schema = {
