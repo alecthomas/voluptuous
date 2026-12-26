@@ -609,6 +609,19 @@ def test_iterate_candidates():
     assert _iterate_mapping_candidates(schema)[0][0] == 'toaster'
 
 
+def test_mapping_candidates_with_and_without_fallback():
+    data = {'count': '2', 'name': 'tea'}
+    assert Schema({'count': Coerce(int), 'name': str})(data) == {
+        'count': 2,
+        'name': 'tea',
+    }
+    assert Schema({str: Upper})(data) == {'count': '2', 'name': 'TEA'}
+    assert Schema({str: Upper, 'count': Coerce(int)})(data) == {
+        'count': 2,
+        'name': 'TEA',
+    }
+
+
 def test_in():
     """Verify that In works."""
     schema = Schema({"color": In(frozenset(["red", "blue", "yellow"]))})
