@@ -567,6 +567,16 @@ def test_exact_sequence():
     assert schema([1, 2]) == [1, 2]
 
 
+def test_exact_sequence_default_error_message():
+    schema = Schema(ExactSequence([int, int]))
+    with raises(MultipleInvalid, "expected a list or tuple of length 2"):
+        schema([1, 2, 3])
+    with raises(MultipleInvalid, "expected a list or tuple of length 2"):
+        schema("ab")
+    with raises(MultipleInvalid, "custom message"):
+        Schema(ExactSequence([int, int], msg="custom message"))([1])
+
+
 def test_required():
     """Verify that Required works."""
     schema = Schema({Required('q'): int})
