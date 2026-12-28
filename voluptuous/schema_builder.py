@@ -335,9 +335,13 @@ class Schema(object):
                 remove_key = False
 
                 # Optimization. Validate against the matching key first, then fallback to the rest
-                relevant_candidates = itertools.chain(
-                    candidates_by_key.get(key, []), additional_candidates
-                )
+                relevant_candidates = candidates_by_key.get(key)
+                if relevant_candidates is None:
+                    relevant_candidates = additional_candidates
+                elif additional_candidates:
+                    relevant_candidates = itertools.chain(
+                        relevant_candidates, additional_candidates
+                    )
 
                 # compare each given key/value against all compiled key/values
                 # schema key, (compiled key, compiled value)
