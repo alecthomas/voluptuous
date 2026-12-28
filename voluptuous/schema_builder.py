@@ -570,7 +570,7 @@ class Schema(object):
                 raise er.MultipleInvalid(errors)
 
             for label, group in groups_of_inclusion.items():
-                included = [node.schema in data for node in group]
+                included = [node.schema in data or node.default is not UNDEFINED for node in group]
                 if any(included) and not all(included):
                     msg = (
                         gettext(
