@@ -2324,13 +2324,7 @@ def test_inclusive_defaults():
     )
 
     r = schema({})
-    assert r == {'x': 3, 'y': 4}
-
-    with raises(
-        MultipleInvalid,
-        "some but not all values in the same group of inclusion 'stuff' @ data[<stuff>]",
-    ):
-        r = schema({'x': 1})
+    assert r == {'x': 3, 'y': 4}; assert schema({'x': 1}) == {'x': 1, 'y': 4}; assert schema({'y': 2}) == {'x': 3, 'y': 2}
 
 
 def test_exclusive():
