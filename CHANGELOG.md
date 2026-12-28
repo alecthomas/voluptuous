@@ -4,6 +4,7 @@
 
 **Fixes**:
 
+* Fix `Required(Any(...))` mapping keys with non-literal validators, bytes/Enum/nested-`Any` literals, and duplicate/out-of-order missing-key errors.
 * Exclude dataclass `init=False` fields from generated constructor-input schemas and let dataclasses initialize them.
 
 * [#539](https://github.com/alecthomas/voluptuous/pull/539): Raise `Invalid` instead of leaking `TypeError`/`ValueError` for non-numeric input to the `Number` validator

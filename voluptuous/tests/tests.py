@@ -2873,6 +2873,152 @@ def test_complex_required_keys_with_specific_value_validation():
     assert "value must be at most 100" in error_msg  # Range validation error
 
 
+def test_required_complex_key_non_literal_validators():
+    """Test Required(Any(...)) with type, regex, coercion, and mixed validators."""
+    # Type validators
+    type_schema = Schema({Required(Any(int, str)): object})
+    assert type_schema({'a': 1}) == {'a': 1}
+    assert type_schema({1: 'x'}) == {1: 'x'}
+    with pytest.raises(MultipleInvalid) as ctx:
+        type_schema({})
+    assert len(ctx.value.errors) == 1
+    assert str(ctx.value) == (
+        "required key not provided @ data[Any(<class 'int'>, <class 'str'>, msg=None)]"
+    )
+
+    # Regex validators, including when shadowed by a specific literal key
+    regex_schema = Schema(
+        {
+            Required(Any(Match('^foo_'), Match('^bar_'))): object,
+            'foo_special': All(Coerce(int), Range(min=0, max=100)),
+        }
+    )
+    assert regex_schema({'foo_1': 'ok'}) == {'foo_1': 'ok'}
+    assert regex_schema({'bar_2': 'ok'}) == {'bar_2': 'ok'}
+    assert regex_schema({'foo_special': '50'}) == {'foo_special': 50}
+    with pytest.raises(MultipleInvalid) as ctx:
+        regex_schema({'foo_special': '255'})
+    assert len(ctx.value.errors) == 1
+    assert "value must be at most 100" in str(ctx.value)
+
+    # Mixed type + literal validators
+    mixed_schema = Schema({Required(Any(str, 'fallback')): int})
+    assert mixed_schema({'custom': 1}) == {'custom': 1}
+    assert mixed_schema({'fallback': 2}) == {'fallback': 2}
+    with pytest.raises(MultipleInvalid) as ctx:
+        mixed_schema({})
+    assert len(ctx.value.errors) == 1
+    assert "at least one of" not in str(ctx.value)
+    assert "required key not provided" in str(ctx.value)
+
+    # Coercing key validator inside Any()
+    coerce_schema = Schema({Required(Any(Coerce(int), 'auto')): str})
+    assert coerce_schema({'42': 'ok'}) == {42: 'ok'}
+    assert coerce_schema({'auto': 'ok'}) == {'auto': 'ok'}
+
+
+def test_required_complex_key_bytes_enum_and_nested_any():
+    """Test Required(Any(...)) with bytes, Enum members, and nested Any()."""
+    from enum import Enum
+
+    class Color(Enum):
+        RED = 'red'
+        BLUE = 'blue'
+
+    enum_schema = Schema({Required(Any(Color.RED, Color.BLUE)): int})
+    assert enum_schema({Color.RED: 1}) == {Color.RED: 1}
+    with pytest.raises(MultipleInvalid) as ctx:
+        enum_schema({})
+    assert len(ctx.value.errors) == 1
+    assert f"at least one of {[Color.RED, Color.BLUE]} is required" in str(ctx.value)
+
+    bytes_schema = Schema({Required(Any(b'a', b'b')): int})
+    assert bytes_schema({b'a': 1}) == {b'a': 1}
+    with pytest.raises(MultipleInvalid) as ctx:
+        bytes_schema({})
+    assert len(ctx.value.errors) == 1
+    assert "at least one of [b'a', b'b'] is required" in str(ctx.value)
+
+    nested_schema = Schema({Required(Any(Any('a', 'b'), 'c')): int})
+    assert nested_schema({'a': 1}) == {'a': 1}
+    with pytest.raises(MultipleInvalid) as ctx:
+        nested_schema({})
+    assert len(ctx.value.errors) == 1
+    assert "at least one of ['a', 'b', 'c'] is required" in str(ctx.value)
+
+
+def test_required_complex_key_no_duplicate_errors_and_declaration_order():
+    """Missing Required(Any(...)) emits one error in schema-declaration order."""
+    schema = Schema(
+        {
+            Required('first'): str,
+            Required(Any('color', 'temperature')): str,
+            Required('last'): str,
+        }
+    )
+
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema({})
+
+    assert len(ctx.value.errors) == 3
+    assert [str(e) for e in ctx.value.errors] == [
+        "required key not provided @ data['first']",
+        "at least one of ['color', 'temperature'] is required @ data[Any('color', 'temperature', msg=None)]",
+        "required key not provided @ data['last']",
+    ]
+
+
+def test_required_complex_key_removed_keys_do_not_satisfy():
+    """Keys stripped by Remove() must not satisfy Required(Any(...))."""
+    for remove_key in (Remove('a'), Remove(str)):
+        schema = Schema({remove_key: None, Required(Any('a', 'b')): str})
+
+        with pytest.raises(MultipleInvalid) as ctx:
+            schema({'a': None})
+        assert len(ctx.value.errors) == 1
+        assert "at least one of ['a', 'b'] is required" in str(ctx.value)
+
+        assert schema({'a': None, 'b': 'ok'}) == {'b': 'ok'}
+
+    shadowed_schema = Schema(
+        {
+            Remove('a'): None,
+            Required(Any('a', 'b')): str,
+            'b': All(Coerce(int), Range(min=0, max=10)),
+        }
+    )
+    with pytest.raises(MultipleInvalid) as ctx:
+        shadowed_schema({'a': None})
+    assert "at least one of ['a', 'b'] is required" in str(ctx.value)
+    assert shadowed_schema({'a': None, 'b': '5'}) == {'b': 5}
+
+
+def test_required_complex_key_discriminant_omits_static_candidates():
+    """Any(..., discriminant=...) must not advertise unfiltered static candidates."""
+
+    def only_a(v, alts):
+        return [x for x in alts if x == 'a']
+
+    schema = Schema({Required(Any('a', 'b', discriminant=only_a)): int})
+    assert schema({'a': 1}) == {'a': 1}
+    with pytest.raises(MultipleInvalid):
+        schema({'b': 1})
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema({})
+    assert len(ctx.value.errors) == 1
+    assert "at least one of" not in str(ctx.value)
+    assert "required key not provided" in str(ctx.value)
+
+    nested_schema = Schema(
+        {Required(Any(Any('a', 'b', discriminant=only_a), 'c')): int}
+    )
+    with pytest.raises(MultipleInvalid) as ctx:
+        nested_schema({})
+    assert len(ctx.value.errors) == 1
+    assert "at least one of" not in str(ctx.value)
+    assert "required key not provided" in str(ctx.value)
+
+
 @pytest.mark.parametrize('schema_factory', [DataclassSchema, create_dataclass_schema])
 @pytest.mark.parametrize('field_kind', ['plain', 'default', 'factory'])
 def test_dataclass_non_init_fields(schema_factory, field_kind):

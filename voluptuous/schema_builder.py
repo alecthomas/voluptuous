@@ -252,13 +252,6 @@ class Schema(object):
             )
         }
 
-        # Complex required keys that need special validation
-        complex_required_keys = {
-            key: None
-            for key in all_required_keys
-            if isinstance(key, Required) and key.is_complex_key
-        }
-
         # Keys that may have defaults
         all_default_keys = tuple(
             {
@@ -273,6 +266,13 @@ class Schema(object):
             new_key = self._compile(skey)
             new_value = self._compile(svalue)
             _compiled_schema[skey] = (new_key, new_value)
+
+        # Complex required keys mapped to their compiled key validators
+        complex_required_keys = {
+            key: _compiled_schema[key][0]
+            for key in all_required_keys
+            if isinstance(key, Required) and key.is_complex_key
+        }
 
         candidates = list(_iterate_mapping_candidates(_compiled_schema))
 
@@ -313,23 +313,8 @@ class Schema(object):
                     key_value_map[key.schema] = key.default()
 
             errors = []
+            matched_keys = []
 
-            # Check complex required keys - at least one candidate key must be present
-            for complex_key in complex_required_keys:
-                if not any(
-                    candidate in key_value_map
-                    for candidate in complex_key.candidate_keys
-                ):
-                    msg = (
-                        complex_key.msg
-                        if hasattr(complex_key, 'msg') and complex_key.msg
-                        else gettext('at least one of %s is required')
-                        % (complex_key.candidate_keys,)
-                    )
-                    errors.append(er.RequiredFieldInvalid(msg, path + [complex_key]))
-                else:
-                    # If at least one candidate key is present, mark this complex requirement as satisfied
-                    required_keys.pop(complex_key, None)
             for key, value in key_value_map.items():
                 key_path = path + [key]
                 remove_key = False
@@ -385,11 +370,15 @@ class Schema(object):
                         # Discard the required key so it does not
                         # create an additional, noisy exception.
                         required_keys.pop(skey, None)
+                        if complex_required_keys:
+                            matched_keys.append(key)
                         break
 
                     # Key and value okay, mark as found in case it was
                     # a Required() field.
                     required_keys.pop(skey, None)
+                    if complex_required_keys:
+                        matched_keys.append(key)
 
                     break
                 else:
@@ -410,11 +399,30 @@ class Schema(object):
 
             # for any required keys left that weren't found and don't have defaults:
             for key in required_keys:
-                msg = (
-                    key.msg
-                    if hasattr(key, 'msg') and key.msg
-                    else gettext('required key not provided')
-                )
+                ckey = complex_required_keys.get(key)
+                if ckey is not None:
+                    # A higher-priority non-Remove key schema (e.g. a literal key
+                    # with its own value validator) may have matched a key accepted
+                    # by this Any().
+                    matched = False
+                    for data_key in matched_keys:
+                        try:
+                            ckey(path + [data_key], data_key)
+                        except er.Invalid:
+                            continue
+                        matched = True
+                        break
+                    if matched:
+                        continue
+
+                if hasattr(key, 'msg') and key.msg:
+                    msg = key.msg
+                elif ckey is not None and key.candidate_keys:
+                    msg = gettext('at least one of %s is required') % (
+                        key.candidate_keys,
+                    )
+                else:
+                    msg = gettext('required key not provided')
                 errors.append(er.RequiredFieldInvalid(msg, path + [key]))
             if errors:
                 raise er.MultipleInvalid(errors)
@@ -1266,18 +1274,27 @@ class Required(Marker):
         return isinstance(schema, Any)
 
     def _extract_candidate_keys(self, schema):
-        """Extract possible keys from validators like Any("key1", "key2", "key3")."""
+        """Extract literal candidate keys when all branches of Any() are literals."""
         # Import here to avoid circular imports
         from voluptuous.validators import Any
 
-        if isinstance(schema, Any):
-            # Extract literal values (strings, ints, etc.) from Any validators
-            return [
-                v
-                for v in schema.validators
-                if isinstance(v, (str, int, float, bool, type(None)))
-            ]
-        return []
+        if not isinstance(schema, Any) or schema.discriminant is not None:
+            return []
+
+        candidates = []
+        for v in schema.validators:
+            if isinstance(v, Any):
+                nested = self._extract_candidate_keys(v)
+                if not nested:
+                    return []
+                candidates.extend(nested)
+            elif isinstance(
+                v, (*primitive_types, type(None), enum.Enum)
+            ) and not callable(v):
+                candidates.append(v)
+            else:
+                return []
+        return candidates
 
 
 class Remove(Marker):
