@@ -1921,6 +1921,25 @@ def test_PathExists():
     schema(os.path.abspath(__file__))
 
 
+def test_path_validators_accept_bytes_and_pathlike_but_not_other_types(
+    tmp_path, monkeypatch
+):
+    (tmp_path / '123').write_text('contents')
+    (tmp_path / '456').mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    # bytes and os.PathLike are valid path types for os.path functions.
+    assert Schema(IsFile())(b'123') == b'123'
+    assert Schema(IsDir())(b'456') == b'456'
+    assert Schema(PathExists())(Path('123')) == Path('123')
+
+    # Other types must not be coerced with str(): a file or directory whose
+    # name happens to match str(value) does not make value itself a path.
+    pytest.raises(MultipleInvalid, Schema(IsFile()), 123)
+    pytest.raises(MultipleInvalid, Schema(IsDir()), 456)
+    pytest.raises(MultipleInvalid, Schema(PathExists()), 123)
+
+
 def test_description():
     marker = Marker(Schema(str), description='Hello')
     assert marker.description == 'Hello'

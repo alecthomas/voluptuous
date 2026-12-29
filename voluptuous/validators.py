@@ -553,6 +553,19 @@ def Url(v):
         raise ValueError
 
 
+def _fspath(v):
+    """Return v as a filesystem path, rejecting non-path types.
+
+    Only str, bytes and os.PathLike values are paths. Anything else must
+    not be coerced with str(), or e.g. the integer 123 would validate as
+    a file whenever a file named "123" exists in the working directory,
+    while the valid bytes path b"123" would be rejected.
+    """
+    if not isinstance(v, (str, bytes, os.PathLike)):
+        raise TypeError('expected str, bytes or os.PathLike, got %s' % type(v).__name__)
+    return os.fspath(v)
+
+
 @message("Not a file", cls=FileInvalid)
 @truth
 def IsFile(v):
@@ -567,8 +580,7 @@ def IsFile(v):
     """
     try:
         if v:
-            v = str(v)
-            return os.path.isfile(v)
+            return os.path.isfile(_fspath(v))
         else:
             raise FileInvalid(gettext('Not a file'))
     except TypeError:
@@ -587,8 +599,7 @@ def IsDir(v):
     """
     try:
         if v:
-            v = str(v)
-            return os.path.isdir(v)
+            return os.path.isdir(_fspath(v))
         else:
             raise DirInvalid(gettext('Not a directory'))
     except TypeError:
@@ -609,8 +620,7 @@ def PathExists(v):
     """
     try:
         if v:
-            v = str(v)
-            return os.path.exists(v)
+            return os.path.exists(_fspath(v))
         else:
             raise PathInvalid(gettext('Not a Path'))
     except TypeError:
