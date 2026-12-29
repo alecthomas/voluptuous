@@ -953,7 +953,10 @@ class ExactSequence(object):
 
     def __call__(self, v):
         if not isinstance(v, (list, tuple)) or len(v) != len(self._schemas):
-            raise ExactSequenceInvalid(self.msg)
+            raise ExactSequenceInvalid(
+                self.msg
+                or gettext('expected a list or tuple of length %s') % len(self._schemas)
+            )
         try:
             v = type(v)(schema(x) for x, schema in zip(v, self._schemas))
         except Invalid as e:
