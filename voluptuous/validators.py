@@ -1279,8 +1279,8 @@ class SomeOf(_WithSubValidators):
             msg = ', '.join(map(str, errors))
 
         if passed_count > self.max_valid:
-            raise TooManyValid(msg)
-        raise NotEnoughValid(msg)
+            raise TooManyValid(msg, path=path)
+        raise NotEnoughValid(msg, path=path)
 
     def __repr__(self):
         return 'SomeOf(min_valid=%s, validators=[%s], max_valid=%s, msg=%r)' % (

@@ -52,6 +52,7 @@ from voluptuous import (
     MatchInvalid,
     Maybe,
     MultipleInvalid,
+    NotEnoughValid,
     NotIn,
     NotInInvalid,
     Number,
@@ -2001,6 +2002,24 @@ def test_any_error_has_path():
     assert (
         ctx.value.errors[0].path == ['q'] and ctx.value.errors[1].path == ['q2']
     ) or (ctx.value.errors[1].path == ['q'] and ctx.value.errors[0].path == ['q2'])
+
+
+@pytest.mark.parametrize(
+    'bounds, value, error',
+    [
+        ({'max_valid': 1}, 3, TooManyValid),
+        ({'min_valid': 2}, -1, NotEnoughValid),
+    ],
+)
+def test_someof_error_has_path(bounds, value, error):
+    validator = SomeOf(validators=[int, Range(min=0)], msg='scores', **bounds)
+    schema = Schema({'scores': validator})
+
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema({'scores': value})
+
+    assert isinstance(ctx.value.errors[0], error)
+    assert ctx.value.errors[0].path == ['scores']
 
 
 def test_all_error_has_path():
