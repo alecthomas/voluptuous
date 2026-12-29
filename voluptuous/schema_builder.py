@@ -816,6 +816,20 @@ class Schema(object):
     def _normalize_schema_extension(
         schema: Schemable, schema_required: bool, result_required: bool
     ) -> Schemable:
+        if type(schema) is list:
+            return [
+                Schema._normalize_schema_extension(
+                    item, schema_required, result_required
+                )
+                for item in schema
+            ]
+        if type(schema) is tuple:
+            return tuple(
+                Schema._normalize_schema_extension(
+                    item, schema_required, result_required
+                )
+                for item in schema
+            )
         if not isinstance(schema, dict):
             return schema
 
