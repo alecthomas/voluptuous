@@ -1039,6 +1039,25 @@ def test_schema_extend_with_schema_instance_preserves_nested_optional():
     assert extended({'a': 1, 'parent': {}}) == {'a': 1, 'parent': {}}
 
 
+@pytest.mark.parametrize('sequence', [list, tuple])
+def test_schema_extend_preserves_required_keys_inside_sequences(sequence):
+    extension = Schema({'rows': sequence([{'name': str}])}, required=True)
+    extended = Schema({'debug': bool}).extend(extension)
+
+    with pytest.raises(MultipleInvalid, match='required key not provided') as ctx:
+        extended({'rows': sequence([{}])})
+    assert ctx.value.path == ['rows', 0, 'name']
+
+
+@pytest.mark.parametrize('sequence', [list, tuple])
+def test_schema_extend_preserves_optional_keys_inside_sequences(sequence):
+    extension = Schema({'rows': sequence([{'name': str}])}, required=False)
+    extended = Schema({'debug': bool}, required=True).extend(extension)
+    data = {'debug': False, 'rows': sequence([{}])}
+
+    assert extended(data) == data
+
+
 def test_schema_extend_with_schema_instance_rejects_extra_mismatch():
     """Verify that Schema.extend rejects incompatible extra settings."""
 
