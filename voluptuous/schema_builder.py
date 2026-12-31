@@ -951,13 +951,13 @@ def _iterate_object(obj):
             d = obj._asdict()
     for item in d.items():
         yield item
-    try:
-        slots = obj.__slots__
-    except AttributeError:
-        pass
-    else:
+    # each class only lists the slots it adds, so collect them from the bases too
+    for cls in reversed(type(obj).__mro__):
+        slots = cls.__dict__.get('__slots__', ())
+        if isinstance(slots, str):
+            slots = (slots,)
         for key in slots:
-            if key != '__dict__':
+            if key not in ('__dict__', '__weakref__') and hasattr(obj, key):
                 yield (key, getattr(obj, key))
 
 
