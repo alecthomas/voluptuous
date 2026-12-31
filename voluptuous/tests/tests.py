@@ -2643,6 +2643,16 @@ def test_humanize_error_with_long_error_message():
     assert len(error_message.split("Got ")[1]) <= 53  # 50 + 3 for "..."
 
 
+@pytest.mark.parametrize(
+    'limit, expected', [(0, ''), (1, '.'), (2, '..'), (3, '...'), (4, '1...')]
+)
+def test_humanize_error_short_summary_limit(limit, expected):
+    from voluptuous.humanize import humanize_error
+
+    message = humanize_error(123456, Invalid('invalid'), max_sub_error_length=limit)
+    assert message == 'invalid. Got ' + expected
+
+
 def test_validate_with_humanized_errors_success():
     """Test validate_with_humanized_errors with successful validation (line 54-57)."""
     from voluptuous.humanize import validate_with_humanized_errors
