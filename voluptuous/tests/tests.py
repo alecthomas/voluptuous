@@ -2166,6 +2166,23 @@ def test_comparing_voluptuous_object_to_str():
     assert Optional('Classification') < 'Name'
 
 
+@pytest.mark.parametrize('container', [set, frozenset])
+def test_set_compiles_elements_once_per_schema(container):
+    compiled = []
+
+    class Convert:
+        def __voluptuous_compile__(self, schema):
+            compiled.append(schema)
+            return schema._compile(Coerce(int))
+
+    validate = Schema(container([Convert()]))
+    assert validate(container(['1', '2'])) == container([1, 2])
+    with pytest.raises(Invalid):
+        validate(container(['bad']))
+    assert validate(container(['3'])) == container([3])
+    assert compiled == [validate]
+
+
 def test_set_of_integers():
     schema = Schema({int})
     with raises(Invalid, 'expected a set'):

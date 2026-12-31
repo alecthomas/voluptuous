@@ -702,12 +702,12 @@ class Schema(object):
         """
         type_ = type(schema)
         type_name = type_.__name__
+        _compiled = [self._compile(s) for s in schema]
 
         def validate_set(path, data):
             if not isinstance(data, type_):
                 raise er.Invalid(gettext('expected a %s') % type_name, path)
 
-            _compiled = [self._compile(s) for s in schema]
             errors = []
             out = set()
             for value in data:
