@@ -43,9 +43,12 @@ def humanize_error(
     else:
         offending_item_summary = repr(_nested_getitem(data, validation_error.path))
         if len(offending_item_summary) > max_sub_error_length:
-            offending_item_summary = (
-                offending_item_summary[: max_sub_error_length - 3] + '...'
-            )
+            if max_sub_error_length <= 3:
+                offending_item_summary = '.' * max_sub_error_length
+            else:
+                offending_item_summary = (
+                    offending_item_summary[: max_sub_error_length - 3] + '...'
+                )
         return gettext('%s. Got %s') % (validation_error, offending_item_summary)
 
 
