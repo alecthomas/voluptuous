@@ -5,6 +5,7 @@ import enum
 import inspect
 import itertools
 import re
+import types
 import typing
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -865,12 +866,37 @@ def _compile_scalar(schema):
 
     if callable(schema):
 
+        def get_validator_name():
+            validator = schema
+            # MethodType may wrap an arbitrary callable, not only a function.
+            while type(validator) is types.MethodType:
+                validator = validator.__func__
+            schema_type = type(validator)
+            # Unlike inspect.isroutine(), these types exclude user-defined descriptors.
+            if any(
+                schema_type is routine_type
+                for routine_type in (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    types.MethodDescriptorType,
+                    types.WrapperDescriptorType,
+                    types.MethodWrapperType,
+                    types.ClassMethodDescriptorType,
+                )
+            ):
+                return validator.__name__
+            # Read the actual class name without invoking custom metaclass hooks.
+            return type.__dict__['__name__'].__get__(schema_type)
+
         def validate_callable(path, data):
             try:
                 return schema(data)
             except ValueError:
-                raise er.ValueInvalid(gettext('not a valid value'), path)
+                error = er.ValueInvalid(gettext('not a valid value'), path)
+                error._set_validator_name(get_validator_name())
+                raise error
             except er.Invalid as e:
+                e._set_validator_name(get_validator_name())
                 e.prepend(path)
                 raise
 
