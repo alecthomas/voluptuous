@@ -21,8 +21,12 @@ class Invalid(Error):
     :attr path: The path to the error, as a list of keys in the source data.
     :attr error_message: The actual error message that was raised, as a
         string.
+    :attr validator_name: The name of a failed callable validator, if known.
+        This is diagnostic context and is not included in the error message.
 
     """
+
+    _validator_name: typing.Optional[str] = None
 
     def __init__(
         self,
@@ -47,6 +51,14 @@ class Invalid(Error):
     @property
     def error_message(self) -> str:
         return self._error_message
+
+    @property
+    def validator_name(self) -> typing.Optional[str]:
+        return self._validator_name
+
+    def _set_validator_name(self, name: str) -> None:
+        if self._validator_name is None:
+            self._validator_name = name
 
     def __str__(self) -> str:
         path = ' @ data[%s]' % ']['.join(map(repr, self.path)) if self.path else ''
@@ -83,6 +95,14 @@ class MultipleInvalid(Invalid):
     @property
     def error_message(self) -> str:
         return self.errors[0].error_message
+
+    @property
+    def validator_name(self) -> typing.Optional[str]:
+        return self.errors[0].validator_name if self.errors else None
+
+    def _set_validator_name(self, name: str) -> None:
+        for error in self.errors:
+            error._set_validator_name(name)
 
     def add(self, error: Invalid) -> None:
         self.errors.append(error)

@@ -3,6 +3,7 @@ import collections
 import contextvars
 import copy
 import os
+import pickle
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import typing
 import zipfile
 from enum import Enum
 from pathlib import Path
+from types import MethodType
 
 import pytest
 
@@ -2590,6 +2592,154 @@ def test_exception():
     assert str(ctx.value.errors) == f"[{invalid_scalar_excp_repr}]"
     ctx.value.add("Test Error")
     assert str(ctx.value.errors) == f"[{invalid_scalar_excp_repr}, 'Test Error']"
+
+
+def test_custom_validator_name_on_value_error():
+    def check_positive(value):
+        if value <= 0:
+            raise ValueError('amount is not positive')
+        return value
+
+    schema = Schema({'amount': All(int, check_positive)})
+    assert schema({'amount': 5}) == {'amount': 5}
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema({'amount': -1})
+
+    error = ctx.value.errors[0]
+    assert str(error) == "not a valid value for dictionary value @ data['amount']"
+    assert error.path == ['amount']
+    assert error.validator_name == 'check_positive'
+    assert ctx.value.validator_name == 'check_positive'
+    assert pickle.loads(pickle.dumps(error)).validator_name == 'check_positive'
+    assert pickle.loads(pickle.dumps(ctx.value)).validator_name == 'check_positive'
+
+
+def test_custom_validator_name_on_explicit_invalid():
+    class CheckEven:
+        def __call__(self, value):
+            if value % 2:
+                raise Invalid('expected an even value')
+            return value
+
+        def __repr__(self):
+            raise AssertionError('formatting the validator is not required')
+
+    schema = Schema(CheckEven())
+    assert schema(4) == 4
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema(5)
+
+    assert str(ctx.value) == 'expected an even value'
+    assert ctx.value.errors[0].validator_name == 'CheckEven'
+
+
+def test_custom_validator_names_keep_nested_error_context():
+    def check_first(value):
+        raise Invalid('first invalid')
+
+    def check_second(value):
+        raise ValueError('second invalid')
+
+    def check_nested(value):
+        return Schema({'first': check_first, 'second': check_second})(value)
+
+    schema = Schema({'nested': check_nested})
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema({'nested': {'first': 1, 'second': 2}})
+
+    assert [(error.path, error.validator_name) for error in ctx.value.errors] == [
+        (['nested', 'first'], 'check_first'),
+        (['nested', 'second'], 'check_second'),
+    ]
+
+
+def test_custom_validator_name_on_callable_descriptor():
+    class CallableDescriptor:
+        @property
+        def __name__(self):
+            raise AssertionError('do not inspect the custom callable instance')
+
+        def __get__(self, instance, owner):
+            return self
+
+        def __call__(self, value):
+            if value != 1:
+                raise Invalid('expected one')
+            return value
+
+    schema = Schema(CallableDescriptor())
+    assert schema(1) == 1
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema(2)
+
+    assert ctx.value.validator_name == 'CallableDescriptor'
+    assert str(ctx.value) == 'expected one'
+
+
+def test_custom_validator_name_does_not_invoke_metaclass_hooks():
+    class Meta(type):
+        @property
+        def __name__(cls):
+            raise AssertionError('do not invoke the metaclass descriptor')
+
+        def __getattribute__(cls, name):
+            if name == '__name__':
+                raise AssertionError('do not invoke the metaclass hook')
+            return super().__getattribute__(name)
+
+    class CheckPositive(metaclass=Meta):
+        def __call__(self, value):
+            if value <= 0:
+                raise ValueError('expected positive')
+            return value
+
+    schema = Schema(CheckPositive())
+    assert schema(1) == 1
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema(-1)
+
+    assert ctx.value.validator_name == 'CheckPositive'
+    assert str(ctx.value) == 'not a valid value'
+
+
+def test_custom_validator_name_on_method_wrapping_callable():
+    class CheckPositive:
+        @property
+        def __name__(self):
+            raise AssertionError('do not inspect the wrapped callable instance')
+
+        def __call__(self, instance, value):
+            if value <= 0:
+                raise Invalid('expected positive')
+            return value
+
+    schema = Schema(MethodType(CheckPositive(), object()))
+    assert schema(1) == 1
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema(-1)
+
+    assert ctx.value.validator_name == 'CheckPositive'
+    assert str(ctx.value) == 'expected positive'
+
+
+def test_custom_validator_name_on_builtin_method():
+    schema = Schema(bytes.decode)
+    assert schema(b'hello') == 'hello'
+    with pytest.raises(MultipleInvalid) as ctx:
+        schema(b'\xff')
+
+    assert ctx.value.validator_name == 'decode'
+    assert str(ctx.value) == 'not a valid value'
+
+
+def test_validator_name_absent_for_non_callable_schema_errors():
+    with pytest.raises(MultipleInvalid) as ctx:
+        Schema(int)('not an integer')
+
+    assert str(ctx.value) == 'expected int'
+    assert ctx.value.validator_name is None
+    assert ctx.value.errors[0].validator_name is None
+    assert Invalid('independent error').validator_name is None
 
 
 # Additional tests for humanize.py module to improve coverage

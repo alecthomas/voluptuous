@@ -412,6 +412,12 @@ datetime.datetime(2013, 3, 3, 0, 0)
 True
 ```
 
+For debugging, `Invalid.validator_name` identifies the callable that failed
+validation when available: the function or method name, or the class name of a
+callable object. For `MultipleInvalid`, this property describes the first error;
+inspect its `errors` list to examine each individual error. The property is
+`None` when no callable name is available and does not change error messages.
+
 In addition to simply determining if a value is valid, validators may
 mutate the value into a valid form. An example of this is the
 `Coerce(type)` function, which returns a function that coerces its
